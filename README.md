@@ -16,7 +16,7 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file. In my AI-Powered DSA Mentor project, I integrated Grok AI to provide intelligent hints, explanations, and guidance for DSA problems. The platform uses Next.js, PostgreSQL (Neon), and REST APIs, with Grok AI helping users understand problem-solving approaches without directly giving away the solution.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
