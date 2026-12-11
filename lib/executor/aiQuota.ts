@@ -8,7 +8,7 @@
 import prisma from '../prisma';
 
 const DAILY_LIMIT = parseInt(process.env.AI_DAILY_LIMIT || '50', 10);
-const MONTHLY_BUDGET = parseFloat(process.env.AI_MONTHLY_BUDGET || '20', 10);
+const MONTHLY_BUDGET = parseFloat(process.env.AI_MONTHLY_BUDGET || '20');
 
 export async function checkAIQuota(userId: string): Promise<{ allowed: boolean; reason?: string; remaining: number }> {
   const now = new Date();
@@ -16,17 +16,19 @@ export async function checkAIQuota(userId: string): Promise<{ allowed: boolean; 
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
   // Get today's usage
-  const todayMsgs = await prisma.mentorConversationMessage.count({
+  const todayMsgs = await prisma.mentorMessage.count({
     where: {
-      userId,
+      session: { userId },
+      role: "user",
       createdAt: { gte: today },
     },
   });
 
   // Get monthly spend (estimate: $0.01 per message)
-  const monthlyMsgs = await prisma.mentorConversationMessage.count({
+  const monthlyMsgs = await prisma.mentorMessage.count({
     where: {
-      userId,
+      session: { userId },
+      role: "user",
       createdAt: { gte: monthStart },
     },
   });

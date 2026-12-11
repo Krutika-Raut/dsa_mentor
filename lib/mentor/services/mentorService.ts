@@ -231,6 +231,16 @@ export async function execute(params: {
   const problemId = body.problemId;
 
   // ── 1. INITIALIZE STAGE ENGINE SESSION ──
+  // ── 2. FETCH PROBLEM METADATA ──
+  const problemRecord = await prisma.problem.findUnique({
+    where: { id: problemId },
+    include: { patterns: { include: { pattern: true } } },
+  });
+
+  if (!problemRecord?.isPublished) {
+    return { ok: false, error: "Problem not found" };
+  }
+
   const mentorSession = await getOrCreateSession(userId, problemId);
 
   // Save user message to session
@@ -240,16 +250,6 @@ export async function execute(params: {
     body.userMessage,
     mentorSession.stage as TeachingStage,
   );
-
-  // ── 2. FETCH PROBLEM METADATA ──
-  const problemRecord = await prisma.problem.findUnique({
-    where: { id: problemId },
-    include: { patterns: { include: { pattern: true } } },
-  });
-
-  if (!problemRecord) {
-    return { ok: false, error: "Problem not found" };
-  }
 
   const problemForRouter = {
     id: problemRecord.id,

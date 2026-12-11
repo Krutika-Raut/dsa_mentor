@@ -1,36 +1,123 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI DSA Mentor
 
-## Getting Started
+AI DSA Mentor is a Next.js practice platform with a searchable DSA catalog, Monaco workspace, problem-specific mentoring, timed interviews, and PostgreSQL-backed progress.
 
-First, run the development server:
+## Run locally on Windows
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Install Git, Node.js 22 LTS (22.12 or later) or Node.js 24 LTS, and Docker Desktop with Compose. An existing PostgreSQL 16 database can replace Docker. Run these commands in PowerShell from an empty parent folder.
+
+```powershell
+git clone --branch complete-mentor-local https://github.com/Krutika-Raut/dsa_mentor.git
+cd dsa_mentor
+Copy-Item .env.example .env
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Paste the generated value into `NEXTAUTH_SECRET` in `.env`. If using an existing PostgreSQL server, set `DATABASE_URL` to its connection string and skip the Compose command. Run migrations against a new local database for the first demo.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file. In my AI-Powered DSA Mentor project, I integrated Grok AI to provide intelligent hints, explanations, and guidance for DSA problems. The platform uses Next.js, PostgreSQL (Neon), and REST APIs, with Grok AI helping users understand problem-solving approaches without directly giving away the solution.
+```powershell
+docker compose up -d db
+npm ci
+npx prisma migrate deploy
+npm run seed
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open [http://localhost:3000](http://localhost:3000) and register using an email and password. The seed adds a small catalog of 13 problems and skips existing problems and patterns. Account records, progress, and submissions are preserved when you reseed.
 
-## Learn More
+### External services
 
-To learn more about Next.js, take a look at the following resources:
+| Setting | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection. The example matches Compose. |
+| `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `AUTH_TRUST_HOST` | Session signing secret and application origin. |
+| `PISTON_API_URL` | Isolated Piston base URL with `/runtimes` and `/execute`. Configure a trusted service with Java, Python, C++, and JavaScript runtimes installed. |
+| `PISTON_API_TOKEN` | Optional bearer token sent to the configured runner. |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Enable Groq for the mentor and interviews. Select a model available to your account if the existing default is unavailable. |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Alternative server-side provider and model. |
+| `OLLAMA_BASE_URL` | Optional operator-configured Ollama origin, for example `http://127.0.0.1:11434`. |
+| `ADMIN_EMAILS` | Comma-separated administrator emails for catalog maintenance. |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+For Ollama, start Ollama on the machine running the Next.js server, pull a supported chat model with `ollama pull <model>`, set `OLLAMA_BASE_URL`, restart Next.js, then select the Ollama provider and enter the model name in Settings. The application reads the destination from the server environment.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+To enable Run and Submit, start or provision Piston separately and set its base URL in `.env`. Open `<PISTON_API_URL>/runtimes` from the app host to confirm it reports the four languages. Enter programs that read stdin and print the required output. Java uses `public class Main`. A missing service produces a configuration error in the output panel.
 
-## Deploy on Vercel
+### Troubleshooting
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js. Deploy on vercel. It was my Final year Project. Working on this project.
+- If PostgreSQL is unreachable, run `docker compose ps` and wait for database startup. If port 5432 is occupied, change the published port and `DATABASE_URL` together.
+- If the library is empty, run migrations and then `npm run seed` using the same database as Next.js.
+- If sign-in fails after changing the secret, restart Next.js and clear the old localhost session cookie.
+- If an AI request fails, check the configured provider and model access. The problem library and written hints are available without AI.
+- If the runner returns an authorization or runtime error, check its token and installed runtimes. A Run evaluates examples or custom input. A Submit evaluates the full test suite and records the result.
+- For a local production start, run `npm run build` followed by `npm start`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Architecture
+
+```mermaid
+flowchart TD
+  UI["Next.js pages and Monaco"]
+  Auth["Auth.js session"]
+  API["Next.js route handlers"]
+  DB["PostgreSQL through Prisma"]
+  AI["Configured AI provider"]
+  Runner["Isolated Piston service"]
+  UI --> API
+  API --> Auth
+  API --> DB
+  Auth --> DB
+  API --> AI
+  API --> Runner
+```
+
+| Directory | Responsibility |
+| --- | --- |
+| `app/` | Landing, authentication, community, problem workspace, roadmap, dashboard, interview, history, and settings |
+| `app/api/` | Authenticated mutations, catalog reads, judging, mentoring, and interviews |
+| `components/` | Navigation, editor support, and reusable components |
+| `lib/` | Prisma, Auth.js, evaluation, provider clients, rate limiting, and mentor orchestration |
+| `prisma/` | Schema, versioned SQL migrations, and repeatable catalog seed |
+
+### Main database relationships
+
+| Records | Relationship |
+| --- | --- |
+| `User`, `Account`, `Session`, `UserAiSettings` | Account data and AI preferences |
+| `Problem`, `Pattern`, `ProblemPattern` | Many-to-many problem and topic mapping |
+| `TestCase`, `Hint` | Ordered examples, private checks, and hints attached to each problem |
+| `UserProblemStats`, `CodeSubmission` | Per-user and per-problem progress with individual submission records |
+| `MentorSession`, `MentorMessage` | Conversation state and conversation turns |
+| `InterviewSession` | User and problem references, deadline, transcript, AI feedback, and revision |
+
+### API
+
+| Method and route | Behavior |
+| --- | --- |
+| `POST /api/auth/register` | Create a user from `email`, `username`, `password`, and optional `name` |
+| `GET /api/problems` | Retrieve published problem metadata |
+| `GET /api/problems/:slug` | Retrieve statement, constraints, hints, and public test cases |
+| `POST /api/problems/:slug/run` | Evaluate `code` and `language` against sample tests or optional `stdin` |
+| `POST /api/problems/:slug/submit` | Evaluate all tests and record the submission and progress atomically |
+| `POST /api/mentor` | Send `problemId`, `language`, `userMessage`, optional `mode`, and optional `userCode` |
+| `GET /api/mentor/history?problemId=…` | Retrieve the signed-in user’s history for a problem |
+| `GET /api/interviews` | List interviews belonging to the signed-in user |
+| `POST /api/interviews` | Use `action: start` with `topic`, `difficulty`, and `minutes` or use `reply`/`finish` with `id` and `answer` |
+
+Submit omits private test input, expected values, and program output from the response. A correct sample run never sets `solvedAt`. Existing aggregate-only progress may need a successful resubmission to appear as verified on the dashboard. Interview feedback is model-generated.
+
+## Verification
+
+```powershell
+npx prisma validate
+npx tsc --noEmit
+npm run lint
+npm test -- --runInBand
+npm run build
+```
+
+The repository includes older personalization and mentor tests and retains Next.js’s existing build override for type errors. A successful production build and a clean standalone type check are separate checks. Real code execution and AI responses depend on configured external services.
+
+## Portfolio summary
+
+Built a full-stack AI DSA practice platform using Next.js, Auth.js, Prisma, PostgreSQL, and Monaco. Integrated isolated code evaluation with hidden test cases, persisted submission and progress data, and added structured AI mentoring and timed mock interviews.
+
+In an interview, explain the Submit flow first. Auth.js identifies the user and the server looks up the published problem and test cases. Piston evaluates the program in its isolated service. The application records the verdict and updates progress in one PostgreSQL transaction. Then explain how the AI provider receives a problem and conversation context for coaching while runner results determine acceptance.

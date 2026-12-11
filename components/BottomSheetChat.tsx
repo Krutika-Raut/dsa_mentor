@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect } from "react";
 import { ArrowUpRight, X, Sparkles } from "lucide-react";
+import { mentorModes, type MentorMode } from "@/lib/mentorModes";
 import { Markdown } from "./Markdown";
 
 interface Message {
@@ -27,6 +28,8 @@ interface BottomSheetChatProps {
   onSend: () => void;
   isLoading: boolean;
   blurBackdrop?: boolean;
+  mode?: MentorMode;
+  onModeChange?: (mode: MentorMode) => void;
 }
 
 export function BottomSheetChat({
@@ -38,6 +41,8 @@ export function BottomSheetChat({
   onSend,
   isLoading,
   blurBackdrop = true,
+  mode,
+  onModeChange,
 }: BottomSheetChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -95,7 +100,14 @@ export function BottomSheetChat({
                 </p>
               </div>
             </div>
+            {onModeChange && <label className="flex items-center gap-2 text-sm text-white">
+              Mode
+              <select value={mode} onChange={(event) => onModeChange(event.target.value as MentorMode)} className="rounded border border-zinc-700 bg-zinc-900 p-1">
+                {Object.keys(mentorModes).map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>}
             <button
+              aria-label="Close mentor"
               onClick={onClose}
               className="w-8 h-8 flex items-center justify-center text-zinc-500 hover:text-white transition-colors"
             >

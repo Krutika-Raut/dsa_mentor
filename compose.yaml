@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: mentor
+      POSTGRES_PASSWORD: mentor_local
+      POSTGRES_DB: dsa_mentor
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - mentor_data:/var/lib/postgresql/data
+volumes:
+  mentor_data:

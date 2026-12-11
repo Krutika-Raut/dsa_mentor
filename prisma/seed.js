@@ -1,26 +1,12 @@
+require("dotenv/config");
+const practiceProblems = require("./practice-problems");
+const { PrismaPg } = require("@prisma/adapter-pg");
 const { PrismaClient } = require("@prisma/client");
-const crypto = require("crypto");
 
-const prisma = new PrismaClient();
-
-function sha256Hash(text) {
-  return crypto.createHash("sha256").update(text).digest("hex");
-}
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 async function main() {
   console.log("Starting seed...\n");
-
-  // Cleanup
-  console.log("Cleaning up existing data...");
-  await prisma.cacheEntry.deleteMany({});
-  await prisma.hint.deleteMany({});
-  await prisma.testCase.deleteMany({});
-  await prisma.problemPattern.deleteMany({});
-  await prisma.problem.deleteMany({});
-  await prisma.pattern.deleteMany({});
-  await prisma.userProblemStats.deleteMany({});
-  await prisma.user.deleteMany({});
-  console.log("Cleanup done.\n");
 
   // Create patterns
   console.log("Creating patterns...");
@@ -34,13 +20,19 @@ async function main() {
     "Dynamic Programming": "Break problems into overlapping subproblems and memoize results.",
     "Backtracking": "Build solutions incrementally and backtrack when constraints are violated.",
     "Greedy": "Make locally optimal choices at each step hoping to find global optimum.",
+    "Linked Lists": "Follow and update next pointers.",
+    "Stacks and Queues": "Maintain work in last-in-first-out or first-in-first-out order.",
+    "Trees": "Combine information along parent and child relationships.",
+    "Bit Manipulation": "Use bitwise operations to encode and combine state.",
     "Monotonic Stack": "Maintain a stack where elements are sorted - find next greater/smaller efficiently.",
   };
 
   const createdPatterns = [];
   for (const [name, desc] of Object.entries(patterns)) {
-    const p = await prisma.pattern.create({
-      data: { name, description: desc },
+    const p = await prisma.pattern.upsert({
+      where: { name },
+      update: {},
+      create: { name, description: desc },
     });
     createdPatterns.push(p);
     console.log("  Created:", p.name);
@@ -91,7 +83,7 @@ async function main() {
         { order: 1, input: "[2,7,11,15], 9\n", expected: "[0,1]\n", isHidden: false },
         { order: 2, input: "[3,2,4], 6\n", expected: "[1,2]\n", isHidden: false },
         { order: 3, input: "[3,3], 6\n", expected: "[0,1]\n", isHidden: false },
-        { order: 99, input: "[1,5,7,-1], 6\n", expected: "[0,1]\n", isHidden: true },
+        { order: 99, input: "[1,5,7,-2], 6\n", expected: "[0,1]\n", isHidden: true },
       ],
       hints: [
         { order: 1, textMd: "A brute force approach would check every pair. But can you do better?", hintType: "concept", escalationLevel: 1 },
@@ -181,6 +173,22 @@ async function main() {
     },
   ];
 
+  for (const practice of practiceProblems) {
+    const [sample] = practice.cases;
+    problemsData.push({
+      slug: practice.slug,
+      title: practice.title,
+      statementMd: `${practice.task}\n\n${practice.format}\n\n**Example input**\n\n\`\`\`\n${sample[0]}\n\`\`\`\n\n**Example output**\n\n\`\`\`\n${sample[1]}\n\`\`\``,
+      constraintsMd: practice.bounds,
+      difficulty: practice.difficulty,
+      patternName: practice.topic,
+      tags: JSON.stringify([practice.topic]),
+      solutionMd: practice.solution,
+      hints: practice.hints.map((textMd, index) => ({ order: index + 1, textMd, hintType: "strategy", escalationLevel: index + 1 })),
+      testCases: practice.cases.map(([input, expected], index) => ({ order: index + 1, input, expected, isHidden: index === practice.cases.length - 1 })),
+    });
+  }
+
   const createdProblems = [];
   for (const pd of problemsData) {
     const pattern = createdPatterns.find((p) => p.name === pd.patternName);
@@ -189,105 +197,33 @@ async function main() {
       continue;
     }
 
-    const problem = await prisma.problem.create({
-      data: {
+    const problem = await prisma.problem.upsert({
+      where: { slug: pd.slug },
+      update: {},
+      create: {
         slug: pd.slug,
         title: pd.title,
         statementMd: pd.statementMd,
         constraintsMd: pd.constraintsMd,
+        solutionMd: pd.solutionMd,
         difficulty: pd.difficulty,
         isPublished: true,
-        tags: pd.tags,
+        tags: JSON.parse(pd.tags),
+        patterns: { create: { patternId: pattern.id } },
+        testCases: { create: pd.testCases },
+        hints: { create: pd.hints },
       },
     });
     createdProblems.push(problem);
-    console.log("  Created:", problem.title);
-
-    // Link to pattern
-    await prisma.problemPattern.create({
-      data: {
-        problemId: problem.id,
-        patternId: pattern.id,
-      },
-    });
-
-    // Create test cases
-    for (const tc of pd.testCases) {
-      await prisma.testCase.create({
-        data: {
-          problemId: problem.id,
-          order: tc.order,
-          input: tc.input,
-          expected: tc.expected,
-          isHidden: tc.isHidden,
-        },
-      });
-    }
-
-    // Create hints
-    for (const hint of pd.hints) {
-      await prisma.hint.create({
-        data: {
-          problemId: problem.id,
-          order: hint.order,
-          textMd: hint.textMd,
-          hintType: hint.hintType,
-          escalationLevel: hint.escalationLevel,
-        },
-      });
-    }
-
-    // Pre-seed cache entries
-    const SYSTEM_USER = "system";
-    for (const qa of pd.exploreQuestions) {
-      const questionMd5 = sha256Hash(qa.q);
-      const dummyEmbedding = new Array(384)
-        .fill(0)
-        .map((_, idx) => Math.sin(idx * 137.508) * 0.01);
-
-      await prisma.cacheEntry.create({
-        data: {
-          problemId: problem.id,
-          questionMd5,
-          questionText: qa.q,
-          embedding: dummyEmbedding,
-          response: qa.r,
-          stage: "EXPLORE",
-          rung: 1,
-          usedCount: 0,
-        },
-      });
-    }
   }
 
-  // Create demo users
-  console.log("\nCreating demo users...");
-  const demoUsers = [
-    { name: "Alice Chen", email: "alice@example.com", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Alice", totalSolved: 45, currentStreak: 12, interviewReadiness: 85 },
-    { name: "Bob Smith", email: "bob@example.com", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Bob", totalSolved: 38, currentStreak: 8, interviewReadiness: 72 },
-    { name: "Carol Williams", email: "carol@example.com", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Carol", totalSolved: 32, currentStreak: 5, interviewReadiness: 65 },
-  ];
-
-  for (const user of demoUsers) {
-    await prisma.user.create({
-      data: user,
-    });
-    console.log("  Created:", user.name);
-  }
-
-  console.log("\n========================================");
-  console.log("Seed complete!\n");
-  console.log("Summary:");
-  console.log("  -", createdPatterns.length, "patterns");
-  console.log("  -", createdProblems.length, "problems");
-  console.log("  - Demo users:", demoUsers.length);
-  console.log("\nReady for your presentation!\n");
+  console.log(`Seed ready: ${createdPatterns.length} patterns, ${createdProblems.length} problems.`);
 }
 
 main()
   .catch((e) => {
     console.error(e);
-    process.exit(1);
+    process.exitCode = 1;
   })
   .finally(async () => {
     await prisma.$disconnect();

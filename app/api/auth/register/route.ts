@@ -1,18 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { z } from "zod";
+import { incrementRateLimit } from "@/lib/rateLimit";
 import bcrypt from "bcryptjs";
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, username, password, name } = await request.json();
+    const address = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const rate = await incrementRateLimit({ key: `register:${address}`, limit: 15, windowMs: 60_000 });
+    if (!rate.allowed) return NextResponse.json({ error: "Try again in a minute." }, { status: 429 });
 
-    // Validation
-    if (!email || !username || !password) {
-      return NextResponse.json(
-        { error: "Email, username, and password are required" },
-        { status: 400 },
-      );
+    const parsed = z.object({
+      email: z.string().trim().email().max(254),
+      username: z.string().trim().regex(/^[a-zA-Z0-9_]{3,32}$/),
+      password: z.string().min(8).refine((password) => Buffer.byteLength(password) <= 72),
+      name: z.string().trim().max(100).optional(),
+    }).safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Enter a valid email, a 3–32 character username (letters, numbers, or underscores), and a password of at least 8 characters and at most 72 bytes." }, { status: 400 });
     }
+    const { username, password, name } = parsed.data;
+    const email = parsed.data.email.toLowerCase();
 
     // Check if user already exists
     const existingUser = await prisma.user.findFirst({
@@ -73,6 +81,9 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return NextResponse.json({ error: "That email or username is already registered." }, { status: 409 });
+    }
     console.error("Registration error:", error);
     return NextResponse.json(
       { error: "Failed to create user" },

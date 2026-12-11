@@ -97,12 +97,12 @@ export async function resolveApiConfig(
   }
   if (
     provider === "ollama" &&
-    userAiSettings?.ollamaBaseUrl &&
+    process.env.OLLAMA_BASE_URL &&
     userAiSettings?.ollamaModel
   ) {
     return {
       apiKey: "ollama",
-      apiBaseUrl: userAiSettings.ollamaBaseUrl!.replace(/\/+$/, "") + "/v1",
+      apiBaseUrl: process.env.OLLAMA_BASE_URL.replace(/\/+$/, "") + "/v1",
       model: userAiSettings.ollamaModel!,
       provider: "ollama",
       isServerKey: false,
@@ -119,7 +119,7 @@ export async function resolveApiConfig(
     return {
       apiKey: legacyOpenRouter,
       apiBaseUrl: "https://openrouter.ai/api/v1",
-      model: "deepseek/deepseek-chat-v3-0324:free",
+      model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat-v3-0324:free",
       provider: "openrouter",
       isServerKey: true,
     };
@@ -170,7 +170,7 @@ function resolveServerPool(): ApiConfig | null {
     return {
       apiKey: key,
       apiBaseUrl: "https://openrouter.ai/api/v1",
-      model: "deepseek/deepseek-chat-v3-0324:free",
+      model: process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat-v3-0324:free",
       provider: "openrouter",
       isServerKey: true,
     };

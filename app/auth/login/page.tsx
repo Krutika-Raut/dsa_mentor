@@ -32,7 +32,8 @@ export default function LoginPage() {
       if (result?.error) {
         setError('Invalid email or password');
       } else {
-        router.push('/');
+        const target = new URLSearchParams(window.location.search).get('callbackUrl');
+        router.push(target?.startsWith('/') && !target.startsWith('//') && !target.includes('\\') ? target : '/dashboard');
         router.refresh();
       }
     } catch (error) {

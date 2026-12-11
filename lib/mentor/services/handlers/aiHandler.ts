@@ -56,9 +56,8 @@ import {
   validateAIResponse,
   type ValidationResult,
   extractStageAssessment,
-  isSolutionRequest,
   detectFrustration,
-} from "../../responseValidator";
+} from "@/lib/responseValidator";
 import { bigramJaccard } from '@/lib/embeddings';
 
 function detectLoop(history: HistoryMsg[]): boolean {

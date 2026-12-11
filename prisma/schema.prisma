@@ -49,6 +49,8 @@ model User {
   Subscription       Subscription?
   aiSettings         UserAiSettings?
   problemStats       UserProblemStats[]
+  codeSubmissions CodeSubmission[]
+  interviews      InterviewSession[]
 }
 
 model UserAiSettings {
@@ -158,6 +160,7 @@ model Problem {
   title            String
   statementMd      String
   constraintsMd    String?
+  solutionMd       String?
   difficulty       Difficulty         @default(EASY)
   isPublished      Boolean            @default(false)
   orderInPattern   Int?
@@ -173,6 +176,8 @@ model Problem {
   patterns         ProblemPattern[]
   testCases        TestCase[]
   UserProblemStats UserProblemStats[]
+  codeSubmissions CodeSubmission[]
+  interviews      InterviewSession[]
 }
 
 model ProblemPattern {
@@ -526,4 +531,37 @@ enum Difficulty {
   EASY
   MEDIUM
   HARD
+}
+
+model CodeSubmission {
+  id        String   @id @default(cuid())
+  userId    String
+  problemId String
+  language  String
+  code      String
+  status    String
+  passed    Int
+  total     Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([problemId])
+}
+
+model InterviewSession {
+  id        String   @id @default(cuid())
+  userId    String
+  problemId String
+  deadline  DateTime
+  turns     Json
+  feedback  Json?
+  revision  Int      @default(0)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([problemId])
 }

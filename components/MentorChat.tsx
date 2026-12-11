@@ -260,7 +260,7 @@ export default function MentorChat({
                 }`}
               >
                 <div className="text-base leading-relaxed">
-                  <Markdown content={msg.content} />
+                  <Markdown md={msg.content} />
                 </div>
               </div>
 

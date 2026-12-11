@@ -10,6 +10,7 @@
  * 4. API key pool — round-robin rotation with per-key cooldown
  */
 
+import { mentorModes } from "@/lib/mentorModes";
 import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rateLimit";
@@ -27,8 +28,8 @@ export async function POST(req: NextRequest) {
     }
 
     // ── 2. Parse body ──
-    const body = (await req.json().catch(() => null)) as MentorRequest | null;
-    if (!body?.problemId || !body.language || !body.userMessage) {
+    const body = (await req.json().catch(() => null)) as (MentorRequest & { mode?: keyof typeof mentorModes }) | null;
+    if (!body || typeof body.problemId !== "string" || typeof body.language !== "string" || typeof body.userMessage !== "string" || !body.userMessage.trim() || body.userMessage.length > 4000 || (body.userCode !== undefined && (typeof body.userCode !== "string" || body.userCode.length > 30000))) {
       return Response.json(
         { error: "Missing required fields: problemId, language, userMessage" },
         { status: 400 },
@@ -50,12 +51,25 @@ export async function POST(req: NextRequest) {
       return Response.json({ error: rateLimit.message }, { status: 429 });
     }
 
+    const quota = await checkAIQuota(session.user.id);
     if (!quota.allowed) {
-  return Response.json({ error: quota.reason || "Daily AI message limit reached" }, { status: 429 });
-}
+      return Response.json({ error: quota.reason || "Daily AI message limit reached" }, { status: 429 });
+    }
 
-// ── 5. Execute mentor flow ──
-    const result = await execute({ body, userId: session.user.id });
+    if (body.mode && !Object.hasOwn(mentorModes, body.mode)) {
+      return Response.json({ error: "Invalid mentor mode." }, { status: 400 });
+    }
+    const history = Array.isArray(body.history)
+      ? body.history.filter((turn) => turn && (turn.role === "user" || turn.role === "assistant") && typeof turn.content === "string")
+        .slice(-16).map((turn) => ({ role: turn.role, content: turn.content.slice(0, 4000) }))
+      : [];
+    const userMessage = body.mode ? `${body.userMessage}
+
+Mentor preference: ${mentorModes[body.mode]}` : body.userMessage;
+    const result = await execute({
+      body: { problemId: body.problemId, language: body.language, userMessage, userCode: body.userCode, history },
+      userId: session.user.id,
+    });
 
     // ── 6. Return response ──
     if (result.ok) {
@@ -63,6 +77,7 @@ export async function POST(req: NextRequest) {
         ok: true,
         message: result.message,
         animation: result.animation,
+        visualization: result.visualization,
         metadata: result.metadata,
       });
     }

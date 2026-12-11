@@ -9,6 +9,7 @@ export const LANGUAGE_CONFIG: Record<string, { language: string; preferredVersio
 };
 
 type PistonExecuteResponse = {
+  compile?: { stdout: string; stderr: string; code: number | null; signal: string | null };
   run: {
     stdout: string;
     stderr: string;
@@ -47,14 +48,14 @@ function compareSemverDesc(a: string, b: string) {
 }
 
 async function getRuntimes(apiUrl: string): Promise<PistonRuntime[]> {
+  const headers = pistonHeaders();
   if (runtimeCache.has(apiUrl)) return runtimeCache.get(apiUrl)!;
   try {
     const res = await fetchWithTimeout(`${apiUrl}/runtimes`, {
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       timeoutMs: 10_000,
     });
     if (!res.ok) {
-      runtimeCache.set(apiUrl, []);
       return [];
     }
     const data = (await res.json()) as PistonRuntime[];
@@ -62,7 +63,6 @@ async function getRuntimes(apiUrl: string): Promise<PistonRuntime[]> {
     return runtimeCache.get(apiUrl)!;
   } catch {
     // If runtime discovery fails (network/TLS/etc), fall back to configured versions.
-    runtimeCache.set(apiUrl, []);
     return [];
   }
 }
@@ -115,10 +115,10 @@ export async function runOnPiston({
   const langConfig = LANGUAGE_CONFIG[language];
   if (!langConfig) throw new Error(`Language ${language} not supported`);
 
-  const apiUrlPrimary = process.env.PISTON_API_URL || process.env.NEXT_PUBLIC_PISTON_API_URL || 'https://emkc.org/api/v2/piston';
-  const apiUrlFallback = process.env.PISTON_API_URL_FALLBACK || 'https://piston.rs/api/v2/piston';
-
-  const tryUrls = [apiUrlPrimary, apiUrlFallback].filter(Boolean);
+  const tryUrls = [process.env.PISTON_API_URL, process.env.PISTON_API_URL_FALLBACK]
+    .filter((url): url is string => Boolean(url))
+    .map((url) => url.replace(/\/+$/, ''));
+  if (!tryUrls.length) throw new Error('Set PISTON_API_URL to enable code execution.');
 
   let lastErr: Error | null = null;
   for (const apiUrl of tryUrls) {
@@ -126,12 +126,14 @@ export async function runOnPiston({
       const runtime = await resolveRuntime(apiUrl, language);
       const res = await fetchWithTimeout(`${apiUrl}/execute`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: pistonHeaders(),
         body: JSON.stringify({
           language: runtime.language,
           version: runtime.version,
           files: [{ name: fileName(language), content: code }],
           stdin,
+          compile_timeout: 10000,
+          run_timeout: 3000,
         }),
         timeoutMs: 25_000,
       });
@@ -142,17 +144,25 @@ export async function runOnPiston({
       }
 
       const data = (await res.json()) as PistonExecuteResponse;
-      const stdout = (data.run.stdout ?? '').toString();
-      const stderr = (data.run.stderr ?? '').toString();
-      const output = (stdout + (stderr ? `\n${stderr}` : '')).trim();
-
-      return { output, raw: data };
+      const compileFailed = Boolean(data.compile && (data.compile.code !== 0 || data.compile.signal));
+      if (!compileFailed && !data.run) throw new Error('Runner returned an invalid response.');
+      const status = compileFailed ? 'Compilation Error'
+        : data.run.code !== 0 || data.run.signal ? 'Runtime Error' : null;
+      const stage = compileFailed ? data.compile : data.run;
+      return { output: (stage?.stdout ?? '').trim(), error: stage?.stderr?.trim(), status, raw: data };
     } catch (e) {
       lastErr = e instanceof Error ? e : new Error('Unknown piston error');
     }
   }
 
   throw lastErr ?? new Error('Piston error');
+}
+
+function pistonHeaders(): Record<string, string> {
+  const token = process.env.PISTON_API_TOKEN;
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+    : { 'Content-Type': 'application/json' };
 }
 
 function fileName(language: keyof typeof LANGUAGE_CONFIG) {
