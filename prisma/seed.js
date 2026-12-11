@@ -38,6 +38,23 @@ async function main() {
     console.log("  Created:", p.name);
   }
 
+  const patternIds = new Map(createdPatterns.map((pattern) => [pattern.name, pattern.id]));
+  const prerequisites = [
+    ["Sliding Window", "Two Pointers"],
+    ["Backtracking", "DFS"],
+    ["BFS", "Stacks and Queues"],
+    ["Trees", "Linked Lists"],
+    ["Dynamic Programming", "Backtracking"],
+  ];
+  for (const [pattern, prerequisite] of prerequisites) {
+    const link = { patternId: patternIds.get(pattern), prerequisiteId: patternIds.get(prerequisite) };
+    await prisma.patternPrerequisite.upsert({
+      where: { patternId_prerequisiteId: link },
+      create: link,
+      update: {},
+    });
+  }
+
   // Create problems
   console.log("\nCreating problems...");
 

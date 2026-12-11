@@ -1,3 +1,4 @@
+import { mentorModes } from "@/lib/mentorModes";
 /**
  * AI Handler — Full LLM Call Path (Intent-First Architecture)
  *
@@ -226,6 +227,7 @@ Change your approach completely. Try:
     weaknessContext,
     debuggerContext,
     debugContext,
+    body.mode ? mentorModes[body.mode] : "",
     knowledgeContext,
     vizType ? `VISUAL SCAFFOLDING: This problem involves ${vizType}. Consider using ASCII visualization to explain the algorithm state. Use {{VISUALIZATION}} marker when appropriate.` : "",
   ].filter(Boolean).join("\n\n");
@@ -249,7 +251,10 @@ Change your approach completely. Try:
     history.length,
   );
 
-  const messages: LlmMessage[] = [{ role: "system", content: systemMessage }];
+  const solutionInstruction = allowFullSolution
+    ? "\nThe learner explicitly requested the complete solution. Provide runnable code in the selected language, explain the approach, and state complexity."
+    : "";
+  const messages: LlmMessage[] = [{ role: "system", content: systemMessage + solutionInstruction }];
 
   const recentTurns = history.slice(-4).map((h) => ({
     role: h.role,
@@ -295,7 +300,7 @@ Change your approach completely. Try:
   let wasViolation = false;
   let stageAdvanceFromValidation = false;
 
-  if (!validationResult.isValid) {
+  if (!validationResult.isValid && !allowFullSolution) {
     wasViolation = true;
     // Use rewritten response if available
     if (validationResult.rewrittenResponse) {
@@ -308,7 +313,7 @@ Change your approach completely. Try:
         validatedMessage = buildSolutionResponse(stage);
       }
     }
-  } else {
+  } else if (validationResult.isValid) {
     // Even if no violation, check if validation suggests stage advancement
     if (validationResult.stageAssessment.readyToAdvance) {
       stageAdvanceFromValidation = true;

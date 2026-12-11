@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     }
 
     // ── 2. Parse body ──
-    const body = (await req.json().catch(() => null)) as (MentorRequest & { mode?: keyof typeof mentorModes }) | null;
+    const body = (await req.json().catch(() => null)) as MentorRequest | null;
     if (!body || typeof body.problemId !== "string" || typeof body.language !== "string" || typeof body.userMessage !== "string" || !body.userMessage.trim() || body.userMessage.length > 4000 || (body.userCode !== undefined && (typeof body.userCode !== "string" || body.userCode.length > 30000))) {
       return Response.json(
         { error: "Missing required fields: problemId, language, userMessage" },
@@ -59,15 +59,11 @@ export async function POST(req: NextRequest) {
     if (body.mode && !Object.hasOwn(mentorModes, body.mode)) {
       return Response.json({ error: "Invalid mentor mode." }, { status: 400 });
     }
-    const history = Array.isArray(body.history)
-      ? body.history.filter((turn) => turn && (turn.role === "user" || turn.role === "assistant") && typeof turn.content === "string")
-        .slice(-16).map((turn) => ({ role: turn.role, content: turn.content.slice(0, 4000) }))
-      : [];
-    const userMessage = body.mode ? `${body.userMessage}
-
-Mentor preference: ${mentorModes[body.mode]}` : body.userMessage;
     const result = await execute({
-      body: { problemId: body.problemId, language: body.language, userMessage, userCode: body.userCode, history },
+      body: {
+        problemId: body.problemId, language: body.language, userMessage: body.userMessage,
+        userCode: body.userCode, mode: body.mode,
+      },
       userId: session.user.id,
     });
 

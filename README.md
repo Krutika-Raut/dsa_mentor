@@ -114,7 +114,9 @@ npm test -- --runInBand
 npm run build
 ```
 
-The repository includes older personalization and mentor tests and retains Next.js’s existing build override for type errors. A successful production build and a clean standalone type check are separate checks. Real code execution and AI responses depend on configured external services.
+The production build, Prisma validation, and three judge regression tests passed. A production-server smoke test applied the SQL migrations and seeded twice against fresh PGlite. It exercised registration, sign-in, the catalog, Run and Submit, hidden test redaction, the dashboard, the roadmap, submission history, mentor history, and interview follow-up and feedback. The smoke test used local test doubles for Piston and the AI provider.
+
+The full Jest run passed 90 tests and failed 58. The same 58 failed on the original branch. Standalone type checking and repository-wide lint also report existing errors. The production build retains the repository’s type-check override. Live Piston runtimes, live AI credentials, and Docker Desktop on Windows still need verification in the target environment.
 
 ## Portfolio summary
 

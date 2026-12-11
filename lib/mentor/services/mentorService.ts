@@ -16,6 +16,7 @@
  *  - stageEngine.ts — session and stage management
  */
 
+import type { MentorMode } from "@/lib/mentorModes";
 import type { TeachingStage } from "@/lib/mentorContext";
 import { routeInteraction } from "@/lib/mentor/interactionRouter";
 import { getOrCreateSession, saveMessage } from "@/lib/mentor/stageEngine";
@@ -165,6 +166,7 @@ export type HistoryMsg = { role: "user" | "assistant"; content: string };
 
 export type MentorRequest = {
   problemId: string;
+  mode?: MentorMode;
   problemTitle?: string;
   problemStatementMd?: string;
   problemConstraintsMd?: string;
@@ -227,20 +229,35 @@ export async function execute(params: {
   body: MentorRequest;
   userId: string;
 }): Promise<MentorResponse> {
-  const { body, userId } = params;
-  const problemId = body.problemId;
+  const { userId } = params;
+  const problemId = params.body.problemId;
 
-  // ── 1. INITIALIZE STAGE ENGINE SESSION ──
-  // ── 2. FETCH PROBLEM METADATA ──
   const problemRecord = await prisma.problem.findUnique({
     where: { id: problemId },
-    include: { patterns: { include: { pattern: true } } },
+    include: {
+      patterns: { include: { pattern: true } },
+      testCases: {
+        where: { isHidden: false },
+        orderBy: { order: "asc" },
+        take: 3,
+        select: { order: true, input: true, expected: true },
+      },
+    },
   });
 
   if (!problemRecord?.isPublished) {
     return { ok: false, error: "Problem not found" };
   }
 
+  const body: MentorRequest = {
+    ...params.body,
+    problemTitle: problemRecord.title,
+    problemStatementMd: problemRecord.statementMd,
+    problemConstraintsMd: problemRecord.constraintsMd ?? undefined,
+    publicTestCases: problemRecord.testCases,
+    animationType: problemRecord.animationType,
+    animationData: problemRecord.animationData,
+  };
   const mentorSession = await getOrCreateSession(userId, problemId);
 
   // Save user message to session
@@ -298,7 +315,7 @@ export async function execute(params: {
     }),
   ]);
 
-  const history = mentorSession.messages.map((m) => ({
+  const history = mentorSession.messages.filter((m) => m.role === "user" || m.role === "assistant").slice(-16).map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
   }));

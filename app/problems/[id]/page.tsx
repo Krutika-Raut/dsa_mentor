@@ -374,7 +374,7 @@ export default function ProblemDetailPage({ params }: { params: Promise<{ id: st
             const res = await fetch('/api/mentor', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ problemId: dbProblem.id, language, mode, userMessage: mentorInput, history: messages.slice(-16), userCode: code, problemTitle: dbProblem?.title, problemStatementMd: dbProblem?.statementMd }),
+              body: JSON.stringify({ problemId: dbProblem.id, language, mode, userMessage: mentorInput, userCode: code }),
             });
             const data = await res.json();
             if (!res.ok || !data.message) throw new Error(data.error || 'Mentor unavailable.');
